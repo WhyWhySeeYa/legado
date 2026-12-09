@@ -27,9 +27,9 @@ on:
         default: true
         type: boolean
       runner:
-        description: 'macOS runner 标签。macos-latest 指向 arm64 新池, 容量紧张时常见 "not acquired by Runner" 排队取消; 可换 macos-15 / macos-14 / macos-13(Intel) 试'
+        description: 'macOS runner 标签。默认 macos-26(具体版本标签); macos-latest / macos-15 实测高峰期排不上队(not acquired by Runner)'
         required: false
-        default: 'macos-15'
+        default: 'macos-26'
         type: string
 
 # 组名不能用 github.workflow: 本文件已无 workflow_call (不被其它工作流调用), 但这个 token
@@ -48,7 +48,7 @@ jobs:
     # runner 标签由 dispatch 入参决定: macos-latest 的 arm64 池在高峰期常排不上队
     # (annotation: "The job was not acquired by Runner of type hosted"), 换池子是唯一
     # 不改代码的绕法; 默认钉 macos-15 而不是 macos-latest, 避免被浮动标签带进最挤的池。
-    runs-on: ${{ inputs.runner || 'macos-15' }}
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     permissions:
       contents: read
     steps:
