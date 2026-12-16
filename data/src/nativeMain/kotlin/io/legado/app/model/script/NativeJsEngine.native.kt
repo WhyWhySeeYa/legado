@@ -1545,6 +1545,81 @@ function __registerJsFunctionNative(jsObjectExpr, dangerousApi) {
 function __wrapJavaHandle(handle) {
     return null;
 }
+
+// ============ rhino LiveConnect 兼容面: Packages / JavaImporter / importClass / importPackage / JavaAdapter ============
+// native 无 Java 反射, __loadJavaClass 等桩函数恒失败, 但 Packages / JavaImporter 等全局标识符
+// 不能缺: Android 书源的 jsLib 常在顶层执行 `new JavaImporter()` / `Packages.xxx`,
+// 缺失会直接抛 ReferenceError: JavaImporter is not defined (或 Packages is not defined),
+// 整个 jsLib 无法加载, 书源全部规则报错。
+// 语义: 类查找一律"未命中" —— Packages.xxx.yyy 返回包占位对象 (不抛错),
+// JavaImporter() 返回不含任何类名的代理, `with (new JavaImporter()) { ... }` 中的自由标识符
+// 会落到外层 (bindings) 作用域, 与 Android 端缺失类时的行为一致。
+// 注意: 这里刻意不定义 `java` 别名 —— `java` 必须继续解析到 __enterBindings 注入的 JsExtensions 绑定对象。
+
+function __makePkgProxy(prefix) {
+    return new Proxy({}, {
+        get: function(target, prop) {
+            if (typeof prop !== 'string') return undefined;
+            if (prop === '__pkgPath__') return prefix;
+            if (prop === '__classHandle__') return undefined;
+            if (prop === 'then') return undefined;
+            if (prop === Symbol.toPrimitive) return function() { return '[package ' + (prefix || '') + ']'; };
+            if (prop === 'toString') return function() { return '[package ' + (prefix || '') + ']'; };
+            if (prop === 'valueOf') return function() { return prefix; };
+            return __makePkgProxy(prefix ? prefix + '.' + prop : prop);
+        },
+        has: function() { return false; }
+    });
+}
+
+var Packages = __makePkgProxy('');
+var javax = __makePkgProxy('javax');
+var android = __makePkgProxy('android');
+var org = __makePkgProxy('org');
+var com = __makePkgProxy('com');
+
+function JavaImporter() {
+    var classMap = {};
+    function addClass(cls) {
+        if (cls && typeof cls.name === 'string') {
+            var fullName = cls.name;
+            var simpleName = fullName.substring(fullName.lastIndexOf('.') + 1);
+            classMap[simpleName] = cls;
+        }
+    }
+    Array.prototype.slice.call(arguments).forEach(function(arg) {
+        // 包占位对象直接忽略: native 没有任何 Java 包
+        if (arg && arg.__classHandle__ !== undefined && arg.__classHandle__ !== -1) {
+            addClass(arg);
+        }
+    });
+    var importerTarget = {
+        importClass: function() { Array.prototype.slice.call(arguments).forEach(addClass); },
+        importPackage: function() {}
+    };
+    return new Proxy(importerTarget, {
+        get: function(target, prop) {
+            if (typeof prop !== 'string') return undefined;
+            if (prop === 'then') return undefined;
+            if (prop in target) return target[prop];
+            if (classMap[prop]) return classMap[prop];
+            return undefined;
+        },
+        has: function(target, prop) {
+            if (typeof prop !== 'string') return false;
+            return (prop in target) || (classMap[prop] !== undefined);
+        }
+    });
+}
+
+function importClass(clazz) {
+    if (!clazz || typeof clazz.name !== 'string') return;
+    var simpleName = clazz.name.substring(clazz.name.lastIndexOf('.') + 1);
+    globalThis[simpleName] = clazz;
+}
+
+function importPackage(pkg) {}
+
     """.trimIndent() + "\n" + NativeJsExtensionsBridge.JS_FACTORY_CODE
 
 }
