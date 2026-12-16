@@ -301,6 +301,29 @@ object NativeJsPropertyBridge {
             it.removeCookie(args.getString(0))
             jsUndefined()
         } // removeCookie(tag)
+        methodId == 2504 -> (obj as? SourceNetworkProvider)?.let {
+            it.setCookie(args.getString(0), args.getString(1))
+            jsUndefined()
+        } // setCookie(tag, cookie)
+        methodId == 2505 -> (obj as? SourceNetworkProvider)?.let {
+            stringToJsValue(ctx, it.getKey(args.getString(0), args.getString(1)))
+        } // getKey(tag, key) → String
+        methodId == 2506 -> (obj as? SourceNetworkProvider)?.let {
+            it.clear()
+            jsUndefined()
+        } // clear()
+        methodId == 2507 -> (obj as? SourceNetworkProvider)?.let {
+            it.removeCookie(args.getString(0), args.getString(1))
+            jsUndefined()
+        } // removeCookie(tag, key)
+        methodId == 2508 -> (obj as? SourceNetworkProvider)?.let {
+            anyToJs(ctx, io.legado.app.help.http.cookieToMap((args.getOrNull(0) as? String) ?: ""))
+        } // cookieToMap(cookieStr) → Map
+        methodId == 2509 -> (obj as? SourceNetworkProvider)?.let {
+            val map = (args.getOrNull(0) as? Map<*, *>)
+                ?.entries?.associate { (k, v) -> k.toString() to v.toString() }.orEmpty()
+            stringToJsValue(ctx, io.legado.app.help.http.mapToCookie(map))
+        } // mapToCookie(map) → String?
 
         // ============ cache (2600-2699, SourceCacheProvider) ============
         methodId == 2601 -> (obj as? SourceCacheProvider)?.let {
@@ -978,7 +1001,17 @@ function __createCookieObj(handle) {
     // SourceNetworkProvider 方法面 (2500-2599, 对齐 JVM 反射可见接口方法)
     obj.getCookie = function(tag) { return __nativeDispatch(handle, 2501, [tag]); };
     obj.replaceCookie = function(tag, cookie) { __nativeDispatch(handle, 2502, [tag, cookie]); };
-    obj.removeCookie = function(tag) { __nativeDispatch(handle, 2503, [tag]); };
+    obj.removeCookie = function(tag, key) {
+        if (arguments.length >= 2) return __nativeDispatch(handle, 2507, [tag, key]);
+        __nativeDispatch(handle, 2503, [tag]);
+    };
+    // 以下方法对齐 JVM 端 cookie 绑定 (CookieStore 单例, 反射可见): Android 书源的
+    // loginUrl 按钮脚本常用 cookie.setCookie / cookie.getKey
+    obj.setCookie = function(tag, cookie) { __nativeDispatch(handle, 2504, [tag, cookie]); };
+    obj.getKey = function(tag, key) { return __nativeDispatch(handle, 2505, [tag, key]); };
+    obj.clear = function() { __nativeDispatch(handle, 2506, []); };
+    obj.cookieToMap = function(cookieStr) { return __nativeDispatch(handle, 2508, [cookieStr]); };
+    obj.mapToCookie = function(cookieMap) { return __nativeDispatch(handle, 2509, [cookieMap]); };
     return obj;
 }
 
